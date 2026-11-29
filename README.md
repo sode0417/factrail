@@ -78,8 +78,9 @@ cp apps/api/.env.example apps/api/.env
 
 主な環境変数：
 ```env
-DATABASE_URL=postgresql://factrail:PASSWORD@localhost:5432/factrail
-# Prisma 7 (driver adapter) では ?schema= は効きません。スキーマは schema.prisma の @@schema で指定しています
+DATABASE_URL=postgresql://factrail:PASSWORD@localhost:5432/factrail?schema=factrail
+# ?schema= はアプリ（Prisma 7 の driver adapter）では効きません。表の場所は schema.prisma の @@schema で決まります。
+# ただし CLI（prisma migrate）は移行の記録の表 _prisma_migrations の置き場にこれを使うので、外さないでください
 ENCRYPTION_KEY=... # 32文字のランダム文字列
 REDIS_URL=redis://localhost:6379
 ```
