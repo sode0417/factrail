@@ -23,9 +23,11 @@
 import 'dotenv/config';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { scrubBrowserFact, ScrubResult } from '../src/browser-collector/history-scrubber';
+import { createPgAdapter } from '../src/prisma-adapter';
 
+// Prisma 7 は datasourceUrl が無くなったので、接続先は adapter で渡す
 const prisma = new PrismaClient({
-  datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
+  adapter: createPgAdapter(process.env.DIRECT_URL || process.env.DATABASE_URL),
 });
 
 type Mode = 'dry-run' | 'apply' | 'restore' | 'drop-backup';

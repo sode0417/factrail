@@ -1,19 +1,12 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { createPgAdapter } from './prisma-adapter';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    // Prisma 7 はドライバの adapter が要る
-    // pg の既定は接続の待ち時間が無制限なので、v6 と同じ 5 秒にする
-    // URL の ?schema= は pg が読まない。表の場所はどのモデルも @@schema で決まる
-    super({
-      adapter: new PrismaPg({
-        connectionString: process.env.DATABASE_URL,
-        connectionTimeoutMillis: 5000,
-      }),
-    });
+    // Prisma 7 から実行時の接続は driver adapter で渡す
+    super({ adapter: createPgAdapter() });
     console.log('🔗 Initializing Prisma...');
   }
 
@@ -22,6 +15,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         await this.$connect();
+        // adapter では $connect だけでは接続しないので、実際に1回問い合わせて確かめる
+        await this.$queryRaw`SELECT 1`;
         console.log('✅ Database connected');
         return;
       } catch (error) {
