@@ -93,7 +93,7 @@ factrail/
 postgresql://<user>:<pass>@localhost:5432/factrail?schema=factrail
 ```
 
-- データベース名 `factrail`、スキーマ `factrail`（Prisma の `multiSchema` で `factrail` と `public` を扱う）
+- データベース名 `factrail`、スキーマ `factrail`（Prisma の `@@schema` で `factrail` と `public` を扱う）
 - テーブル定義を SQL で手書きする必要はない。**スキーマの正は `apps/api/prisma/schema.prisma`**
 
 ### マイグレーション
