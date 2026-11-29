@@ -14,6 +14,20 @@
 const AUTH_PATH_SEGMENT =
   /^(oauth2?|(oauth2?|auth)[-_]?callback|callback|authorize|log[-_]?in|sign[-_]?in|signin[-_]oidc|saml2?|sso|reset[-_]?password|password[-_]?reset|forgot[-_]?password|magic[-_]?link)(\.[a-z0-9]+)?$/i;
 
+/**
+ * 一回限りの鍵をパスに入れるリンクの区切り（/reset/<uid>/<token>/・/verify/<token> など）。
+ * 後ろにさらに区切りがあれば取り込まない。末尾だけなら入力の画面なので取り込む（#263）
+ */
+const ONE_TIME_LINK_SEGMENT =
+  /^(reset|verify|verification|confirm|confirmation|invite|invitation|invitations|activate|activation)(\.[a-z0-9]+)?$/i;
+
+/**
+ * webhook の URL は、パスそのものが秘密になる。資料の頁（/docs/webhooks/quickstart など）は残すため、
+ * 後ろの区切りが ID や鍵の形（数字を含む、または長い）のときだけ取り込まない（#263）
+ */
+const WEBHOOK_SEGMENT = /^webhooks?$/i;
+const KEY_LIKE_SEGMENT = /\d|^.{16,}$/;
+
 /** 区切りをまたぐ、パスワードの再設定のリンク */
 const PASSWORD_RESET_PATH = /\/password\/reset(\/|$)/i;
 
@@ -21,7 +35,15 @@ const PASSWORD_RESET_PATH = /\/password\/reset(\/|$)/i;
 const GOOGLE_ACCOUNTS_AUTH_PATH = /^\/(b\/\d+\/)?(o\/oauth2|servicelogin|interactivelogin)(\/|$)/i;
 
 /** 開くだけで認証の画面になる、または URL そのものが秘密のホスト */
-const AUTH_HOSTS = new Set(['login.microsoftonline.com', 'login.live.com', 'hooks.slack.com']);
+const AUTH_HOSTS = new Set([
+  'login.microsoftonline.com',
+  'login.live.com',
+  'hooks.slack.com',
+  'hooks.zapier.com',
+  'maker.ifttt.com',
+]);
+/** Teams などの受け口（<tenant>.webhook.office.com） */
+const AUTH_HOST_SUFFIXES = ['.webhook.office.com'];
 
 const DISCORD_HOST = /^((ptb|canary)\.)?discord(app)?\.com$/;
 const DISCORD_WEBHOOK_PATH = /^\/api\/(v\d+\/)?webhooks(\/|$)/i;
@@ -78,9 +100,12 @@ function decodePathSegments(pathname: string): string[] | null {
 function isAuthUrl(parsed: URL): boolean {
   const hostname = parsed.hostname.replace(/\.$/, '');
   if (AUTH_HOSTS.has(hostname)) return true;
+  if (AUTH_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) return true;
 
   const segments = decodePathSegments(parsed.pathname);
   if (segments === null) return true; // 中身を確かめられないので取り込まない
+  // %3F・%23 でパスに入った ?token=… や #access_token=… は、クエリと同じように落とせないため
+  if (segments.some((s) => s.includes('?') || s.includes('#'))) return true;
   const path = `/${segments.join('/')}`;
 
   if (hostname === 'accounts.google.com' && GOOGLE_ACCOUNTS_AUTH_PATH.test(path)) return true;
@@ -92,7 +117,21 @@ function isAuthUrl(parsed: URL): boolean {
       GITHUB_AUTH_PATH.test(path)
     );
   }
-  return PASSWORD_RESET_PATH.test(path) || segments.some((s) => AUTH_PATH_SEGMENT.test(s));
+  return (
+    PASSWORD_RESET_PATH.test(path) ||
+    segments.some((s) => AUTH_PATH_SEGMENT.test(s)) ||
+    hasOneTimeKeyInPath(segments)
+  );
+}
+
+/** パスの中に一回限りの鍵が入る形か（#263） */
+function hasOneTimeKeyInPath(segments: string[]): boolean {
+  return segments.some((segment, i) => {
+    const rest = segments.slice(i + 1);
+    if (ONE_TIME_LINK_SEGMENT.test(segment)) return rest.length > 0;
+    if (WEBHOOK_SEGMENT.test(segment)) return rest.some((s) => KEY_LIKE_SEGMENT.test(s));
+    return false;
+  });
 }
 
 interface AllowedParam {

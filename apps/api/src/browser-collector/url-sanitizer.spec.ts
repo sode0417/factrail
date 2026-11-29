@@ -53,6 +53,31 @@ describe('sanitizeVisitUrl', () => {
       'https://example.com/login%20',
       'https://example.com/forgot-password/secret',
       'https://example.com/password/reset/secret',
+      // #263: パスに入った一回限りの鍵
+      'https://example.com/reset/MQ/c1x2y3-abcdef0123456789/',
+      'https://example.com/reset/secret',
+      'https://example.com/accounts/verify/secret',
+      'https://example.com/email/verification/1/secret',
+      'https://example.com/confirm/secret',
+      'https://example.com/invite/AbCdEfG',
+      'https://example.com/invitations/secret',
+      'https://example.com/activate/secret',
+      'https://example.com/Verify.php/secret',
+      'https://example.com/api/webhook/0a1b2c3d',
+      'https://example.com/webhooks/incoming/abcdefghijklmnopqrstu',
+      'https://hooks.zapier.com/hooks/catch/123/abc/',
+      'https://maker.ifttt.com/trigger/x/with/key/secret',
+      'https://acme.webhook.office.com/webhookb2/secret',
+      'https://example.com/page%3Ftoken=secret',
+      'https://example.com/a%3Faccess_token%3Dsecret',
+      'https://example.com/page%23access_token=secret',
+      // 大文字のホスト名と、末尾の点
+      'https://LOGIN.MICROSOFTONLINE.COM/common/saml2',
+      'https://HOOKS.ZAPIER.COM/hooks/catch/1/x',
+      'https://Example.COM/reset/secret',
+      // punycode（URL が xn-- の形に直してから判定する）
+      'https://例え.jp/login',
+      'https://xn--r8jz45g.jp/reset/secret',
     ])('%s', (url) => {
       expect(sanitizeVisitUrl(url)).toBeNull();
     });
@@ -133,9 +158,20 @@ describe('sanitizeVisitUrl', () => {
       'https://example.com/callbacks',
       'https://example.com/signing',
       'https://accounts.google.com/SignOutOptions',
+      // #263: 鍵の区切りが末尾だけなら入力の画面
+      'https://example.com/reset',
+      'https://example.com/account/verify',
+      'https://example.com/docs/confirmation-dialog/usage',
+      'https://example.com/docs/webhooks/quickstart',
+      'https://example.com/webhooks',
     ])('%s', (url) => {
       expect(sanitizeVisitUrl(url)).toBe(url);
     });
+  });
+
+  it('大文字のホスト名と IDN は、小文字の punycode にして残すこと', () => {
+    expect(sanitizeVisitUrl('https://Example.COM/Docs')).toBe('https://example.com/Docs');
+    expect(sanitizeVisitUrl('https://例え.jp/docs')).toBe('https://xn--r8jz45g.jp/docs');
   });
 
   it.each([
