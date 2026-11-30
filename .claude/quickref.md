@@ -279,9 +279,10 @@ grep -E "失敗|NODE_MODULE_VERSION" ~/Library/Logs/factrail-api{,.error}.log | 
 ### ネイティブモジュールの ABI 不一致（better-sqlite3 など）
 
 > 📌 Chrome 履歴の読み取りは node:sqlite に替えたので、better-sqlite3 はもう依存に無い。
-> 📌 いま入っているネイティブ部品（bcrypt 6・sharp・prisma のエンジン・@next/swc・unrs-resolver・fsevents）は
+> 📌 いま入っているネイティブ部品（bcrypt 6・sharp・@next/swc・unrs-resolver・fsevents）は
 > すべて N-API で、Node の版がずれても読み込める（2026-11-30 に Mac mini で nm と実際の読み込みで確かめた）。
 > 版に縛られる部品（N-API でないもの）が入ってきたら、CI の `scripts/check-native-napi.sh` が止める。
+> ⚠️ CI は Linux なので、fsevents など macOS 専用の部品は見ない。Mac mini で `bash scripts/check-native-napi.sh` を動かせば見られる。
 > 下は過去の事故の記録と、そういう部品をあえて入れたあとで同じことが起きたときの直し方。
 
 **症状:** `was compiled against a different Node.js version using NODE_MODULE_VERSION 141. This version of Node.js requires NODE_MODULE_VERSION 137` / `ERR_DLOPEN_FAILED`

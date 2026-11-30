@@ -4,15 +4,20 @@
 # なぜ: 2026-08 に better-sqlite3 が Node 25 系（ABI 141）でビルドされたまま Node 24（ABI 137）で動き、
 #   browser 収集が 7 日間黙って止まった。better-sqlite3 は V8 の API を直に使うので、
 #   ビルドした Node と動かす Node の NODE_MODULE_VERSION が違うと読み込めない。
-#   N-API の部品（bcrypt 6・sharp・prisma のエンジンなど）は Node の版をまたいで動くので、この心配が無い。
+#   N-API の部品（bcrypt 6・sharp・@next/swc など）は Node の版をまたいで動くので、この心配が無い。
 #   better-sqlite3 は node:sqlite に替えて依存から外した。ここでは「版に縛られる部品が
 #   また入ってきたこと」を CI で止める。
 #
-# 判定: *.node が V8 の C++ API（_ZN2v8...）か node_module_register を参照していたら「版に縛られる」。
+# 判定: *.node が次のどれかなら「版に縛られる」。
+#   - node_register_module_v<ABI> を外に出している（NODE_MODULE_INIT の形。better-sqlite3 など）
+#   - V8 か node の C++ API（_ZN2v8 / _ZNK2v8 / _ZN4node / _ZNK4node）か node_module_register を参照している
+#   N-API の部品は napi_register_module_v1 を出し、napi_* だけを参照する。
 #   読めないファイル（Linux で見る darwin 向けの prebuild など）は数えて飛ばす。
+#   1 個も確かめられなかったら exit 2（nm が動いていないのに緑になるのを防ぐ）。
+#   ⚠️ CI（Linux）が見るのはその OS に入る部品だけ。fsevents など macOS 専用の部品は Mac で動かして確かめる。
 #
 # 使い方: scripts/check-native-napi.sh [走査する node_modules の親フォルダ]（既定は repo の直下）
-#   見つかったら exit 1。macOS（nm -u）と Linux（nm -D --undefined-only）の両方で動く。
+#   見つかったら exit 1。macOS（nm）と Linux（nm -D）の両方で動く。
 #   /bin/bash 3.2 でも動くように書く（Mac mini の既定の bash）。
 
 set -u
@@ -29,11 +34,14 @@ if ! command -v nm >/dev/null 2>&1; then
   exit 2
 fi
 
-undefined_symbols() {
+# 参照するシンボル（undefined）と外に出すシンボル（defined）を両方出す。
+symbols() {
   if [ "$(uname -s)" = "Darwin" ]; then
     nm -u "$1" 2>/dev/null
+    nm -gU "$1" 2>/dev/null
   else
     nm -D --undefined-only "$1" 2>/dev/null
+    nm -D --defined-only "$1" 2>/dev/null
   fi
 }
 
@@ -44,13 +52,14 @@ bound_list=""
 
 # pnpm は node_modules/.pnpm の下に実体を置く。シンボリックリンクは辿らない（同じファイルを2度見ない）。
 while IFS= read -r f; do
-  syms="$(undefined_symbols "$f")"
+  [ -n "$f" ] || continue   # find が何も出さないときの空行
+  syms="$(symbols "$f")"
   if [ -z "$syms" ]; then
     skipped=$((skipped + 1))
     continue
   fi
   checked=$((checked + 1))
-  if printf '%s\n' "$syms" | grep -qE '_ZN2v8|node_module_register'; then
+  if printf '%s\n' "$syms" | grep -qE '_ZNK?2v8|_ZNK?4node|node_module_register|node_register_module_v'; then
     bound=$((bound + 1))
     bound_list="$bound_list
   ${f#"$ROOT"/}"
@@ -60,6 +69,11 @@ $(find "$ROOT/node_modules" -type f -name '*.node' 2>/dev/null)
 EOF
 
 echo "ネイティブ部品: 確かめた ${checked} 個 / 読めずに飛ばした ${skipped} 個（別の OS 向けなど）"
+
+if [ "$checked" -eq 0 ]; then
+  echo "::error::確かめられたネイティブ部品が 0 個です。nm が動いていないか、install が済んでいません（このままでは何も見張れません）。"
+  exit 2
+fi
 
 if [ "$bound" -gt 0 ]; then
   echo "::error::Node の版に縛られるネイティブ部品（N-API でないもの）が ${bound} 個あります:${bound_list}"
