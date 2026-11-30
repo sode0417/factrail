@@ -88,6 +88,12 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
+      - name: Check native modules are N-API (#195)
+        # N-API でないネイティブ部品（better-sqlite3 など）は、ビルドした Node と launchd で動かす Node の
+        # 版がずれると読み込めない。Linux の CI では起きず Mac mini でだけ起きるので、部品の形で先に止める。
+        # ⭐ install の直後（ルートの node_modules を見る。working-directory は apps/api なので親へ）。
+        run: bash ../../scripts/check-native-napi.sh "$GITHUB_WORKSPACE"
+
       - name: Generate Prisma Client
         run: pnpm exec prisma generate
 

@@ -42,6 +42,8 @@ overrides:
   "express>path-to-regexp": "0.1.13"
 
 # install のときにビルドの script を動かしてよい部品（pnpm 11 では allowBuilds に変わる）
+# ⚠️ ネイティブ部品を足すときは N-API か確かめる。N-API でない部品は Node の版がずれると読み込めない
+#    （#195。CI の scripts/check-native-napi.sh が止める）。
 onlyBuiltDependencies:
   - "@nestjs/core"
   - "@prisma/client"
