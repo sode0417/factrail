@@ -28,8 +28,8 @@ factrail/
 
 #### Backend (apps/api)
 - **Framework**: NestJS 10.0.0 + TypeScript 5.1.3
-- **ORM**: Prisma 6.19.1
-- **DB**: PostgreSQL（Mac mini のローカル）- multiSchema: factrail, public
+- **ORM**: Prisma 7.10.1（driver adapter `@prisma/adapter-pg` 経由で接続。CLI の接続先は `apps/api/prisma.config.ts`）
+- **DB**: PostgreSQL（Mac mini のローカル）- マルチスキーマ（`@@schema`）: factrail, public
 - **Redis**: ioredis 5.x（認証セッション / OAuth コード。Bull Queue は 2026-03-22 に廃止済み）
 - **Slack連携**: @slack/web-api 7.13.0
 - **バリデーション**: class-validator 0.14.3, class-transformer 0.5.1
@@ -52,7 +52,7 @@ factrail/
   - アクティビティビュー
 
 #### Infrastructure
-- **Database**: PostgreSQL（Mac mini のローカル）- multiSchema: factrail, public
+- **Database**: PostgreSQL（Mac mini のローカル）- マルチスキーマ（`@@schema`）: factrail, public
 - **Hosting**: Mac mini（自宅サーバ）+ Cloudflare Tunnel
   - API: `factrail-api.sode-ai.com` → localhost:3001
   - Web: `factrail.sode-ai.com` → localhost:3000
