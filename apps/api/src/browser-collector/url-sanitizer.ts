@@ -14,6 +14,25 @@
 const AUTH_PATH_SEGMENT =
   /^(oauth2?|(oauth2?|auth)[-_]?callback|callback|authorize|log[-_]?in|sign[-_]?in|signin[-_]oidc|saml2?|sso|reset[-_]?password|password[-_]?reset|forgot[-_]?password|magic[-_]?link)(\.[a-z0-9]+)?$/i;
 
+/**
+ * 一回限りの鍵や webhook の鍵をパスに入れるリンクの目印の区切り
+ * （/reset/<uid>/<token>/・/verify-email/<token>・/api/webhooks/<id>/<key> など。#263）。
+ * 複数形・合成語（verify-email・accept-invite・webhook-test）と拡張子も含める
+ */
+const ONE_TIME_LINK_SEGMENT =
+  /^((accept|shared)[-_]?)?(reset|verify|verification|confirm|confirmation|invite|invitation|activate|activation|unsubscribe|webhook)(s|[-_][a-z]+)?(\.[a-z0-9]+)?$/i;
+
+/**
+ * 鍵の形の区切り: 数字を含む 6 文字以上か、区切り記号の無い 24 文字以上。
+ * ⭐ 目印の後ろにこれがあるときだけ捨てる。資料の頁の slug（webhook-events-and-payloads・v2・
+ *    index.html など）は残すため
+ */
+function isKeyLikeSegment(segment: string): boolean {
+  return (segment.length >= 6 && /\d/.test(segment)) || /^[^-_.]{24,}$/.test(segment);
+}
+
+const EMBEDDED_QUERY_PAIR = /[?#&][^=]*=/;
+
 /** 区切りをまたぐ、パスワードの再設定のリンク */
 const PASSWORD_RESET_PATH = /\/password\/reset(\/|$)/i;
 
@@ -21,7 +40,21 @@ const PASSWORD_RESET_PATH = /\/password\/reset(\/|$)/i;
 const GOOGLE_ACCOUNTS_AUTH_PATH = /^\/(b\/\d+\/)?(o\/oauth2|servicelogin|interactivelogin)(\/|$)/i;
 
 /** 開くだけで認証の画面になる、または URL そのものが秘密のホスト */
-const AUTH_HOSTS = new Set(['login.microsoftonline.com', 'login.live.com', 'hooks.slack.com']);
+const AUTH_HOSTS = new Set([
+  'login.microsoftonline.com',
+  'login.live.com',
+  'hooks.slack.com',
+  'hooks.zapier.com',
+  'maker.ifttt.com',
+  'webhook.site',
+  'api.telegram.org', // /bot<token>/… の形で、bot の鍵がパスに入る
+]);
+/** ホストの形で決まる受け口（Teams・Make・Pipedream） */
+const AUTH_HOST_PATTERNS = [
+  /\.webhook\.office\.com$/,
+  /^hook\.[a-z0-9-]+\.make\.com$/,
+  /\.m\.pipedream\.net$/,
+];
 
 const DISCORD_HOST = /^((ptb|canary)\.)?discord(app)?\.com$/;
 const DISCORD_WEBHOOK_PATH = /^\/api\/(v\d+\/)?webhooks(\/|$)/i;
@@ -62,12 +95,37 @@ export function isSafeSearchQuery(query: string): boolean {
   );
 }
 
+/** 二重・三重のエンコード（%253F など）も解く回数。これで解き切れないものは読めないとみなす */
+const MAX_DECODE_ROUNDS = 3;
+
+/**
+ * 区切りを、もう変わらなくなるまで decode する。解き切れなければ null。
+ * ⚠️ 1 回目に読めない区切りは例外を投げる。2 回目以降に読めないのは 100%25 のような文字の % なので、そこで止める
+ */
+function decodeFully(raw: string): string | null {
+  let current = decodeURIComponent(raw);
+  for (let round = 1; round <= MAX_DECODE_ROUNDS; round++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return current;
+    }
+    if (next === current) return current;
+    if (round === MAX_DECODE_ROUNDS) return null;
+    current = next;
+  }
+  return current;
+}
+
 /** パスを、判定できる区切りの並びにする。読めない区切りがあれば null */
 function decodePathSegments(pathname: string): string[] | null {
   const segments: string[] = [];
   for (const raw of pathname.split('/')) {
     try {
-      segments.push(...decodeURIComponent(raw).split('/'));
+      const decoded = decodeFully(raw);
+      if (decoded === null) return null;
+      segments.push(...decoded.split('/'));
     } catch {
       return null;
     }
@@ -78,9 +136,13 @@ function decodePathSegments(pathname: string): string[] | null {
 function isAuthUrl(parsed: URL): boolean {
   const hostname = parsed.hostname.replace(/\.$/, '');
   if (AUTH_HOSTS.has(hostname)) return true;
+  if (AUTH_HOST_PATTERNS.some((pattern) => pattern.test(hostname))) return true;
 
   const segments = decodePathSegments(parsed.pathname);
   if (segments === null) return true; // 中身を確かめられないので取り込まない
+  // %3F・%23 でパスに入った ?token=… や #access_token=… は、クエリと同じように落とせないため。
+  // C%23 や Who%3F のような普通の頁は残すので、「キー=」の形まで見る
+  if (segments.some((s) => EMBEDDED_QUERY_PAIR.test(s))) return true;
   const path = `/${segments.join('/')}`;
 
   if (hostname === 'accounts.google.com' && GOOGLE_ACCOUNTS_AUTH_PATH.test(path)) return true;
@@ -92,7 +154,29 @@ function isAuthUrl(parsed: URL): boolean {
       GITHUB_AUTH_PATH.test(path)
     );
   }
-  return PASSWORD_RESET_PATH.test(path) || segments.some((s) => AUTH_PATH_SEGMENT.test(s));
+  return (
+    PASSWORD_RESET_PATH.test(path) ||
+    segments.some((s) => AUTH_PATH_SEGMENT.test(s)) ||
+    hasOneTimeKeyInPath(segments)
+  );
+}
+
+/**
+ * 目印の区切りより後ろに、鍵の形の区切りがあるか（#263）。
+ * ⚠️ 長いパスでも遅くならないよう、鍵の形の最後の位置を先に求めて 1 回だけ見る
+ */
+function hasOneTimeKeyInPath(segments: string[]): boolean {
+  let lastKeyIndex = -1;
+  for (let i = segments.length - 1; i >= 0; i--) {
+    if (isKeyLikeSegment(segments[i])) {
+      lastKeyIndex = i;
+      break;
+    }
+  }
+  for (let i = 0; i < lastKeyIndex; i++) {
+    if (ONE_TIME_LINK_SEGMENT.test(segments[i])) return true;
+  }
+  return false;
 }
 
 interface AllowedParam {
