@@ -70,6 +70,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
+        id: install
         # Dependabot の PR は「main へマージした結果」で pnpm-workspace.yaml の overrides と
         # lockfile の overrides が食い違い、--frozen-lockfile が
         # ERR_PNPM_LOCKFILE_CONFIG_MISMATCH で落ちる。
@@ -90,12 +91,6 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
-      - name: Check native modules are N-API (#195)
-        # N-API でないネイティブ部品（better-sqlite3 など）は、ビルドした Node と launchd で動かす Node の
-        # 版がずれると読み込めない。Linux の CI では起きず Mac mini でだけ起きるので、部品の形で先に止める。
-        # ⭐ install の直後（ルートの node_modules を見る。working-directory は apps/api なので親へ）。
-        run: bash ../../scripts/check-native-napi.sh "$GITHUB_WORKSPACE"
-
       - name: Generate Prisma Client
         run: pnpm exec prisma generate
 
@@ -107,3 +102,12 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+      - name: Check native modules are N-API (#195)
+        # N-API でないネイティブ部品（better-sqlite3 など）は、ビルドした Node と launchd で動かす Node の
+        # 版がずれると読み込めない。Linux の CI では起きず Mac mini でだけ起きるので、部品の形で先に止める。
+        # ⭐ job の最後に置く。ここが赤でも、型・lint・build の結果はこの PR で見える（#212 の見落としを防ぐ）。
+        #    prisma generate が置く .node も見られる。ルートの node_modules を見る（working-directory は apps/api なので親へ）。
+        # ⚠️ install script で .node を作る部品は、onlyBuiltDependencies に足して build を許すまで .node が無く、ここでは見えない。
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ../../scripts/check-native-napi.sh "$GITHUB_WORKSPACE"

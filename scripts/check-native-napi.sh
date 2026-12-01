@@ -23,6 +23,7 @@
 set -u
 
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+ROOT="${ROOT%/}"   # 末尾の / を落とす（一覧の表示で ROOT を削るため）
 
 if [ ! -d "$ROOT/node_modules" ]; then
   echo "node_modules がありません: $ROOT/node_modules（先に pnpm install）" >&2
@@ -47,6 +48,7 @@ symbols() {
 
 checked=0
 skipped=0
+skipped_list=""
 bound=0
 bound_list=""
 
@@ -56,6 +58,8 @@ while IFS= read -r f; do
   syms="$(symbols "$f")"
   if [ -z "$syms" ]; then
     skipped=$((skipped + 1))
+    skipped_list="$skipped_list
+  ${f#"$ROOT"/}"
     continue
   fi
   checked=$((checked + 1))
@@ -68,7 +72,11 @@ done <<EOF
 $(find "$ROOT/node_modules" -type f -name '*.node' 2>/dev/null)
 EOF
 
-echo "ネイティブ部品: 確かめた ${checked} 個 / 読めずに飛ばした ${skipped} 個（別の OS 向けなど）"
+echo "ネイティブ部品: 確かめた ${checked} 個 / シンボルを読めずに飛ばした ${skipped} 個"
+if [ "$skipped" -gt 0 ]; then
+  # 別の OS・CPU 向けの prebuild のことが多いが、nm が読めない壊れたファイルも同じに見える。名前で確かめられるように出す。
+  echo "飛ばした部品（別の OS・CPU 向けの prebuild か、nm が読めないもの）:${skipped_list}"
+fi
 
 if [ "$checked" -eq 0 ]; then
   echo "::error::確かめられたネイティブ部品が 0 個です。nm が動いていないか、install が済んでいません（このままでは何も見張れません）。"
@@ -78,7 +86,7 @@ fi
 if [ "$bound" -gt 0 ]; then
   echo "::error::Node の版に縛られるネイティブ部品（N-API でないもの）が ${bound} 個あります:${bound_list}"
   echo "ビルドした Node と launchd で動かす Node の版がずれると、読み込みに失敗します（#195 の better-sqlite3 と同じ形）。"
-  echo "N-API の別の部品か Node の組み込みに替えてください。どうしても使うなら、先に #195 の案 A（起動時に実際に読み込んで確かめる）か案 B（deploy.sh で ABI を突き合わせる）を入れてから、このスクリプトに除外を足します。"
+  echo "N-API の別の部品か Node の組み込みに替えてください。どうしても使うなら、先に #195 の案 A（起動時に実際に読み込んで確かめる）か案 B（deploy.sh で ABI を突き合わせる）を入れてから、このスクリプトに除外の仕組みを作って足します（いまは除外の仕組みがありません）。"
   exit 1
 fi
 
