@@ -12,7 +12,8 @@ minimumReleaseAge: 1440
 overrides:
   "axios": ">=1.18.1 <2"
   "qs": ">=6.15.2 <7"
-  "body-parser": ">=1.20.9 <2"
+  "body-parser@1": ">=1.20.9 <2"
+  "body-parser@2": ">=2.4.0 <3"
   "handlebars": ">=4.7.10 <5"
   "multer": ">=2.3.0 <3"
   "form-data": ">=4.0.6 <5"
@@ -39,7 +40,6 @@ overrides:
   "picomatch@4": ">=4.0.4 <5"
   "tmp": ">=0.2.7 <0.3"
   "zod": ">=4.6.6 <5"
-  "express>path-to-regexp": "0.1.13"
 
 # install のときにビルドの script を動かしてよい部品（pnpm 11 では allowBuilds に変わる）
 onlyBuiltDependencies:
