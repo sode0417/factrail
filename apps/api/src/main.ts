@@ -2,7 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters';
-import { json, Request } from 'express';
+import { rawBodyJson } from './common/http/raw-body-json';
 import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 
@@ -28,13 +28,7 @@ async function bootstrap() {
   app.use(cookieParser());
 
   // Custom body parser that preserves raw body for webhook signature verification
-  app.use(
-    json({
-      verify: (req: Request, res, buf: Buffer) => {
-        req.rawBody = buf.toString('utf8');
-      },
-    }),
-  );
+  app.use(rawBodyJson());
 
   // Enable CORS with credentials support
   const allowedOrigins = (
