@@ -40,6 +40,7 @@ overrides:
   "picomatch@4": ">=4.0.4 <5"
   "tmp": ">=0.2.7 <0.3"
   "zod": ">=4.6.6 <5"
+  "cross-spawn@7": ">=7.1.0 <8"
 
 # install のときにビルドの script を動かしてよい部品（pnpm 11 では allowBuilds に変わる）
 onlyBuiltDependencies:
