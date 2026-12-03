@@ -27,7 +27,7 @@ factrail/
 ### 技術スタック
 
 #### Backend (apps/api)
-- **Framework**: NestJS 10.0.0 + TypeScript 5.1.3
+- **Framework**: NestJS 11（`@nestjs/*` 11.x・Express 5）+ TypeScript 5.1.3（12 系は ESM 専用のため据え置き。#277）
 - **ORM**: Prisma 7.10.1（driver adapter `@prisma/adapter-pg` 経由で接続。CLI の接続先は `apps/api/prisma.config.ts`）
 - **DB**: PostgreSQL（Mac mini のローカル）- マルチスキーマ（`@@schema`）: factrail, public
 - **Redis**: ioredis 5.x（認証セッション / OAuth コード。Bull Queue は 2026-03-22 に廃止済み）
