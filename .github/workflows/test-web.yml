@@ -49,6 +49,11 @@ jobs:
     # ドラフト PR では skip (push / schedule では走る)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # ⭐ ふだんは全体で約1分半。固まったときに runner を塞ぎ続けないよう上限を付ける。
+    #    2026-12-04 の PR #281 で「Install Playwright browsers」が14分以上止まり、
+    #    手で gh run cancel するまで次の確かめが待たされた。
+    #    下の2つの入れる手順が両方とも最後まで（各約7分）かかっても収まるよう、15分で切る。
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -92,8 +97,45 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
+      # ⭐ 2026-12-04 の PR #281 で、ここが14分以上止まった（ふだんは20〜30秒）。
+      #    OS の部品（apt）とブラウザのダウンロードを分け、どちらで止まったかをログで分かるようにし、
+      #    それぞれ1回ごとに3分の上限をかけて、超えたら1回だけやり直す。
+      - name: Install Playwright system deps
+        timeout-minutes: 8
+        run: |
+          # apt がロックを待たずに落ちる・ミラーで固まるのを減らす
+          printf 'DPkg::Lock::Timeout "60";\nAcquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
+            | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+          for attempt in 1 2; do
+            rc=0
+            timeout --kill-after=15s 180s pnpm exec playwright install-deps chromium || rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            if [ "$attempt" -eq 1 ]; then
+              echo "::warning::Playwright の OS の部品を入れる手順が終わりませんでした（rc=$rc、124 は3分の時間切れ）。後始末して1回だけやり直します。"
+              # 打ち切りで残った apt / dpkg を止め、途中で止まった dpkg を直す
+              sudo pkill -KILL -x apt-get || true
+              sudo pkill -KILL -x dpkg || true
+              sudo dpkg --configure -a || true
+              sleep 10
+            fi
+          done
+          echo "::error::Playwright の OS の部品を入れる手順が2回とも失敗しました（rc=$rc）。"
+          exit 1
+
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            rc=0
+            timeout --kill-after=15s 180s pnpm exec playwright install chromium || rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            if [ "$attempt" -eq 1 ]; then
+              echo "::warning::Playwright のブラウザを入れる手順が終わりませんでした（rc=$rc、124 は3分の時間切れ）。1回だけやり直します。"
+              sleep 10
+            fi
+          done
+          echo "::error::Playwright のブラウザを入れる手順が2回とも失敗しました（rc=$rc）。"
+          exit 1
 
       - name: Build Next.js app
         run: pnpm run build
