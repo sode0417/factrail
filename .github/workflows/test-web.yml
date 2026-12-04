@@ -108,7 +108,7 @@ jobs:
             | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
           for attempt in 1 2; do
             rc=0
-            timeout --kill-after=15s 5s pnpm exec playwright install-deps chromium || rc=$?
+            timeout --kill-after=15s 180s pnpm exec playwright install-deps chromium || rc=$?
             [ "$rc" -eq 0 ] && exit 0
             if [ "$attempt" -eq 1 ]; then
               echo "::warning::Playwright の OS の部品を入れる手順が終わりませんでした（rc=$rc、124 は3分の時間切れ）。後始末して1回だけやり直します。"
@@ -127,7 +127,7 @@ jobs:
         run: |
           for attempt in 1 2; do
             rc=0
-            timeout --kill-after=15s 5s pnpm exec playwright install chromium || rc=$?
+            timeout --kill-after=15s 180s pnpm exec playwright install chromium || rc=$?
             [ "$rc" -eq 0 ] && exit 0
             if [ "$attempt" -eq 1 ]; then
               echo "::warning::Playwright のブラウザを入れる手順が終わりませんでした（rc=$rc、124 は3分の時間切れ）。1回だけやり直します。"
