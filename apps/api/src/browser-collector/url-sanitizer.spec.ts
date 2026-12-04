@@ -53,6 +53,43 @@ describe('sanitizeVisitUrl', () => {
       'https://example.com/login%20',
       'https://example.com/forgot-password/secret',
       'https://example.com/password/reset/secret',
+      // #263: パスに入った一回限りの鍵
+      'https://example.com/reset/MQ/c1x2y3-abcdef0123456789/',
+      'https://example.com/accounts/verify/9f8e7d6c5b',
+      'https://example.com/verify-email/abc123',
+      'https://example.com/email/verification/1/a1b2c3d4e5',
+      'https://example.com/confirm/123456',
+      'https://example.com/confirmations/abc123',
+      'https://example.com/invite/Ab3dEfG',
+      'https://example.com/invites/abc123',
+      'https://example.com/accept-invite/abc123',
+      'https://example.com/activate/u1/k2k2k2',
+      'https://example.com/unsubscribe/abc123',
+      'https://example.com/Verify.php/abc123',
+      'https://example.com/api/webhook/0a1b2c3d',
+      'https://example.com/webhook.php/abc123',
+      'https://example.com/webhook-test/2f1c9a4e-1111-2222-3333-444455556666',
+      'https://example.com/webhooks/incoming/abcdefghijklmnopqrstuvwxyz',
+      'https://join.slack.com/t/acme/shared_invite/zt-1a2b3c4d5e',
+      'https://hooks.zapier.com/hooks/catch/123/abc/',
+      'https://maker.ifttt.com/trigger/x/with/key/secret',
+      'https://acme.webhook.office.com/webhookb2/secret',
+      'https://hook.eu1.make.com/secret',
+      'https://webhook.site/secret',
+      'https://eo1a2b3c.m.pipedream.net/',
+      'https://api.telegram.org/bot123:secret/getMe',
+      'https://example.com/page%3Ftoken=secret',
+      'https://example.com/a%3Faccess_token%3Dsecret',
+      'https://example.com/page%23access_token=secret',
+      // 二重エンコード
+      'https://example.com/page%253Ftoken%253Dsecret',
+      'https://example.com/reset%252Fabc123',
+      'https://example.com/%25256Cogin',
+      // 大文字のホスト名と、末尾の点
+      'https://LOGIN.MICROSOFTONLINE.COM/common/saml2',
+      'https://HOOKS.ZAPIER.COM/hooks/catch/1/x',
+      'https://hooks.zapier.com./hooks/catch/1/x',
+      'https://Example.COM/reset/abc123',
     ])('%s', (url) => {
       expect(sanitizeVisitUrl(url)).toBeNull();
     });
@@ -133,9 +170,44 @@ describe('sanitizeVisitUrl', () => {
       'https://example.com/callbacks',
       'https://example.com/signing',
       'https://accounts.google.com/SignOutOptions',
+      // #263: 目印の後ろに鍵の形が無ければ、入力の画面や資料の頁
+      'https://example.com/reset',
+      'https://example.com/reset/',
+      'https://example.com/account/verify',
+      'https://example.com/invite/friends',
+      'https://example.com/docs/confirmation-dialog/usage',
+      'https://example.com/docs/webhooks/quickstart',
+      'https://example.com/docs/webhooks/v2/events',
+      'https://example.com/webhooks',
+      'https://example.com/webhooks/abcdefghijklmno',
+      'https://docs.github.com/en/webhooks/webhook-events-and-payloads',
+      'https://docs.stripe.com/webhooks/handling-payment-events',
+      'https://gitlab.com/x/y/-/blob/main/src/verify/index.ts',
+      'https://docs.rs/foo/latest/foo/verify/index.html',
+      // ? や # を含むだけの頁名は残す
+      'https://en.wikipedia.org/wiki/C%23',
+      'https://en.wikipedia.org/wiki/Who%3F',
+      'https://example.com/sale/100%25',
     ])('%s', (url) => {
       expect(sanitizeVisitUrl(url)).toBe(url);
     });
+  });
+
+  it('大文字のホスト名と IDN は、小文字の punycode にして残すこと', () => {
+    expect(sanitizeVisitUrl('https://Example.COM/Docs')).toBe('https://example.com/Docs');
+    expect(sanitizeVisitUrl('https://例え.jp/docs')).toBe('https://xn--r8jz45g.jp/docs');
+  });
+
+  it('IDN のホストでも、パスの鍵は落とすこと', () => {
+    expect(sanitizeVisitUrl('https://例え.jp/reset/abc123')).toBeNull();
+    expect(sanitizeVisitUrl('https://xn--r8jz45g.jp/reset/abc123')).toBeNull();
+  });
+
+  it('長いパスでも時間がかからないこと', () => {
+    const started = performance.now();
+    expect(sanitizeVisitUrl(`https://example.com${'/a'.repeat(200_000)}`)).not.toBeNull();
+    expect(sanitizeVisitUrl(`https://example.com${'/reset'.repeat(100_000)}/abc123`)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it.each([

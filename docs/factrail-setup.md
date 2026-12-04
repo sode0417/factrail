@@ -45,7 +45,7 @@ related: [[Factrail（Fact Trail）]]
 
 | 項目 | バージョン | 確認方法 |
 |---|---|---|
-| Node.js | **24.22.1** | `.node-version` に固定・`node --version` と一致。Mac mini の api・web・runner は `~/Library/LaunchAgents` の plist に Node の実体パスが直書きなので、版を上げたら plist も直して再起動する |
+| Node.js | **24.22.3** | `.node-version` に固定・`node --version` と一致。Mac mini の api・web・runner は `~/Library/LaunchAgents` の plist に Node の実体パスが直書きなので、版を上げたら plist も直して再起動する |
 | pnpm | **10.33.0** | `pnpm --version` |
 | PostgreSQL | ローカル稼働 | `pg_isready` |
 | Redis | ローカル稼働 | `redis-cli ping` |
@@ -93,7 +93,7 @@ factrail/
 postgresql://<user>:<pass>@localhost:5432/factrail?schema=factrail
 ```
 
-- データベース名 `factrail`、スキーマ `factrail`（Prisma の `multiSchema` で `factrail` と `public` を扱う）
+- データベース名 `factrail`、スキーマ `factrail`（Prisma の `@@schema` で `factrail` と `public` を扱う）
 - テーブル定義を SQL で手書きする必要はない。**スキーマの正は `apps/api/prisma/schema.prisma`**
 
 ### マイグレーション
