@@ -107,7 +107,7 @@ jobs:
         # N-API でないネイティブ部品（better-sqlite3 など）は、ビルドした Node と launchd で動かす Node の
         # 版がずれると読み込めない。Linux の CI では起きず Mac mini でだけ起きるので、部品の形で先に止める。
         # ⭐ job の最後に置く。ここが赤でも、型・lint・build の結果はこの PR で見える（#212 の見落としを防ぐ）。
-        #    prisma generate が置く .node も見られる。ルートの node_modules を見る（working-directory は apps/api なので親へ）。
+        #    build のあとに置くので、生成物が .node を置く場合もそれごと見る（Prisma 7 + adapter-pg はエンジンの .node を置かない）。ルートの node_modules を見る（working-directory は apps/api なので親へ）。
         # ⚠️ install script で .node を作る部品は、onlyBuiltDependencies に足して build を許すまで .node が無く、ここでは見えない。
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash ../../scripts/check-native-napi.sh "$GITHUB_WORKSPACE"

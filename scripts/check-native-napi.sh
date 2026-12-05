@@ -13,6 +13,7 @@
 #   - V8 か node の C++ API（_ZN2v8 / _ZNK2v8 / _ZN4node / _ZNK4node）か node_module_register を参照している
 #   N-API の部品は napi_register_module_v1 を出し、napi_* だけを参照する。
 #   読めないファイル（Linux で見る darwin 向けの prebuild など）は数えて飛ばす。
+#   ただし名前に abi<数字> があるもの（prebuildify の版に縛られる prebuild）は、読めなくても「縛られる」に数える。
 #   1 個も確かめられなかったら exit 2（nm が動いていないのに緑になるのを防ぐ）。
 #   ⚠️ CI（Linux）が見るのはその OS に入る部品だけ。fsevents など macOS 専用の部品は Mac で動かして確かめる。
 #
@@ -57,6 +58,16 @@ while IFS= read -r f; do
   [ -n "$f" ] || continue   # find が何も出さないときの空行
   syms="$(symbols "$f")"
   if [ -z "$syms" ]; then
+    # 名前に abi<数字> がある（prebuildify の node.abi137.node の形）なら、中身を読めなくても版に縛られる部品。
+    # Mac 向けの prebuild だけを持つ部品を Linux の CI で見逃さないため、「縛られる」に数える。
+    case "${f##*/}" in
+      *abi[0-9]*)
+        bound=$((bound + 1))
+        bound_list="$bound_list
+  ${f#"$ROOT"/}（名前の abi<数字> で判定。中身は読めず）"
+        continue
+        ;;
+    esac
     skipped=$((skipped + 1))
     skipped_list="$skipped_list
   ${f#"$ROOT"/}"
@@ -78,16 +89,17 @@ if [ "$skipped" -gt 0 ]; then
   echo "飛ばした部品（別の OS・CPU 向けの prebuild か、nm が読めないもの）:${skipped_list}"
 fi
 
-if [ "$checked" -eq 0 ]; then
-  echo "::error::確かめられたネイティブ部品が 0 個です。nm が動いていないか、install が済んでいません（このままでは何も見張れません）。"
-  exit 2
-fi
-
+# 縛られる部品が見つかったら、それを先に出す（名前で判定した分は nm が読めなくても見つかる）。
 if [ "$bound" -gt 0 ]; then
   echo "::error::Node の版に縛られるネイティブ部品（N-API でないもの）が ${bound} 個あります:${bound_list}"
   echo "ビルドした Node と launchd で動かす Node の版がずれると、読み込みに失敗します（#195 の better-sqlite3 と同じ形）。"
   echo "N-API の別の部品か Node の組み込みに替えてください。どうしても使うなら、先に #195 の案 A（起動時に実際に読み込んで確かめる）か案 B（deploy.sh で ABI を突き合わせる）を入れてから、このスクリプトに除外の仕組みを作って足します（いまは除外の仕組みがありません）。"
   exit 1
+fi
+
+if [ "$checked" -eq 0 ]; then
+  echo "::error::確かめられたネイティブ部品が 0 個です。nm が動いていないか、install が済んでいません（このままでは何も見張れません）。"
+  exit 2
 fi
 
 echo "すべて N-API か、Node の版に縛られない形です。"
