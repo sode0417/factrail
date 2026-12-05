@@ -18,6 +18,7 @@ on:
     paths:
       - 'apps/api/**'
       - '.github/workflows/ci-api.yml'
+      - 'scripts/check-native-napi.sh'
       # ⭐ ルートの依存ファイル。ここだけを変える PR でも、lint / 型検査 / テストを通す。
       #    これが無いと「依存だけを変える PR」は CI が1本も起動せず全部緑に見える。
       #    (2026-09-19 の PR #212 が実際にそれで通り、lint の error 3件が6日間見えなかった)
@@ -30,6 +31,7 @@ on:
     paths:
       - 'apps/api/**'
       - '.github/workflows/ci-api.yml'
+      - 'scripts/check-native-napi.sh'
       # ⭐ ルートの依存ファイル。ここだけを変える PR でも、lint / 型検査 / テストを通す。
       #    これが無いと「依存だけを変える PR」は CI が1本も起動せず全部緑に見える。
       #    (2026-09-19 の PR #212 が実際にそれで通り、lint の error 3件が6日間見えなかった)
@@ -68,6 +70,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
+        id: install
         # Dependabot の PR は「main へマージした結果」で pnpm-workspace.yaml の overrides と
         # lockfile の overrides が食い違い、--frozen-lockfile が
         # ERR_PNPM_LOCKFILE_CONFIG_MISMATCH で落ちる。
@@ -99,3 +102,12 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+      - name: Check native modules are N-API (#195)
+        # N-API でないネイティブ部品（better-sqlite3 など）は、ビルドした Node と launchd で動かす Node の
+        # 版がずれると読み込めない。Linux の CI では起きず Mac mini でだけ起きるので、部品の形で先に止める。
+        # ⭐ job の最後に置く。ここが赤でも、型・lint・build の結果はこの PR で見える（#212 の見落としを防ぐ）。
+        #    build のあとに置くので、生成物が .node を置く場合もそれごと見る（Prisma 7 + adapter-pg はエンジンの .node を置かない）。ルートの node_modules を見る（working-directory は apps/api なので親へ）。
+        # ⚠️ install script で .node を作る部品は、onlyBuiltDependencies に足して build を許すまで .node が無く、ここでは見えない。
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ../../scripts/check-native-napi.sh "$GITHUB_WORKSPACE"

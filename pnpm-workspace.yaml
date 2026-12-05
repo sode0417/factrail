@@ -43,6 +43,8 @@ overrides:
   "cross-spawn@7": ">=7.1.0 <8"
 
 # install のときにビルドの script を動かしてよい部品（pnpm 11 では allowBuilds に変わる）
+# ⚠️ ネイティブ部品を足すときは N-API か確かめる。N-API でない部品は Node の版がずれると読み込めない
+#    （#195。ここに足して build を許したあとなら、CI の scripts/check-native-napi.sh が止める）。
 onlyBuiltDependencies:
   - "@nestjs/core"
   - "@prisma/client"
