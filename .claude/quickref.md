@@ -279,7 +279,12 @@ grep -E "失敗|NODE_MODULE_VERSION" ~/Library/Logs/factrail-api{,.error}.log | 
 ### ネイティブモジュールの ABI 不一致（better-sqlite3 など）
 
 > 📌 Chrome 履歴の読み取りは node:sqlite に替えたので、better-sqlite3 はもう依存に無い。
-> 下は過去の事故の記録と、ほかのネイティブモジュール（bcrypt・sharp など）で同じことが起きたときの直し方。
+> 📌 いま入っているネイティブ部品（bcrypt 6・sharp・@next/swc・unrs-resolver・fsevents）は
+> すべて N-API で、Node の版がずれても読み込める（2026-11-30 に Mac mini で nm と実際の読み込みで確かめた）。
+> 版に縛られる部品（N-API でないもの）の .node が node_modules に置かれたら、CI の `scripts/check-native-napi.sh` が止める。
+> ⚠️ install script で .node を作る部品（better-sqlite3 など）は、`pnpm-workspace.yaml` の `onlyBuiltDependencies` に足して build を許すまで .node が置かれず、CI は緑のまま。足す PR で止まる。
+> ⚠️ CI は Linux なので、fsevents など macOS 専用の部品は見ない。Mac mini で `bash scripts/check-native-napi.sh` を動かせば見られる。
+> 下は過去の事故の記録と、そういう部品をあえて入れたあとで同じことが起きたときの直し方。
 
 **症状:** `was compiled against a different Node.js version using NODE_MODULE_VERSION 141. This version of Node.js requires NODE_MODULE_VERSION 137` / `ERR_DLOPEN_FAILED`
 
@@ -310,6 +315,7 @@ launchctl kickstart -k gui/$(id -u)/com.sode.factrail-api
 
 `node_modules` の中の変更なのでコミットされない。pnpm のストアに古い ABI の成果物が残っていると、将来の `pnpm install` で再発しうる。
 再発したら #195 の案 A（起動時の ABI 検査）・案 B（deploy.sh での突き合わせ）に着手する判断になっている。
+N-API でない部品を入れるときも、先に案 A か案 B を入れてから `check-native-napi.sh` に除外の仕組みを作って足す（いまは除外の仕組みが無い）。
 
 ## デバッグ手順
 
