@@ -46,13 +46,15 @@ const FACT_B = {
 };
 
 /** factrail API の /api/facts だけを拾う（Next の /facts ページとは別）。 */
-const isFactsListRequest = (url: URL) => url.pathname === '/api/facts';
+const isFactsPath = (url: URL) => url.pathname === '/api/facts';
 
 /** ログイン後に叩かれる口を作り物で埋める。届いた一覧の要求を返す。 */
 async function mockApi(page: Page) {
   const factsRequests: Request[] = [];
 
-  await page.route(isFactsListRequest, (route) => {
+  await page.route(isFactsPath, (route) => {
+    // 一覧の取得（GET）だけを受ける。投稿（POST）は各テストで別に受ける。
+    if (route.request().method() !== 'GET') return route.fallback();
     factsRequests.push(route.request());
     return route.fulfill({
       status: 200,
@@ -79,7 +81,7 @@ test.describe('ログインと /facts', () => {
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('heading', { name: 'ようこそ' })).toBeVisible();
     // 📝 いまは AuthGuard が送り出す前に、トークンなしの GET /api/facts が1回出る
-    //    （2026-12-13 にこのテストで見つけた。直すかは別の Issue で決める）。
+    //    （2026-12-13 にこのテストで見つけた。Issue #290）。直したらここで0件を確かめる。
     //    そのため「要求が出ないこと」はまだ確かめない。
   });
 
@@ -106,14 +108,17 @@ test.describe('ログインと /facts', () => {
     await expect(page).toHaveURL(/\/facts$/);
     await expect(page.getByText(FACT_A.title)).toBeVisible();
     await expect(page.getByText(FACT_B.title)).toBeVisible();
-    await expect(page.getByText('Factsが見つかりませんでした')).toHaveCount(0);
+    // API は新しい順（B, A）で返し、画面は古い順（A が上）に並べる。
+    const titles = page.getByText(/^E2E 用のダミーの/);
+    await expect(titles).toHaveText([FACT_A.title, FACT_B.title]);
 
     // 入れた値がそのまま API に渡ること。
     expect(loginBody).toEqual({ email: 'e2e@example.test', password: 'Dummy-Passw0rd' });
     // 一覧は、ログインの応答で受けたトークンで取りに行くこと（保存とインターセプターの確認）。
+    //    /login から始めるので、トークンなしの要求は1本もないはず。
     expect(factsRequests.length).toBeGreaterThan(0);
-    expect(factsRequests.at(-1)!.headers()['authorization']).toBe(
-      `Bearer ${LOGIN_RESPONSE.accessToken}`,
+    expect(factsRequests.map((r) => r.headers()['authorization'])).toEqual(
+      factsRequests.map(() => `Bearer ${LOGIN_RESPONSE.accessToken}`),
     );
   });
 });

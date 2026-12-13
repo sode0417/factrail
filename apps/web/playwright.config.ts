@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// ⚠️ Mac mini では :3000 が本番の factrail-web。ローカルで回すときは PORT=4000 などを渡すこと。
-//    （PORT を渡さずに回すと、reuseExistingServer により本番のサーバへテストを当ててしまう）
-//    `next start` / `next dev` はどちらも PORT を読む。
-const PORT = process.env.PORT || '3000';
+// ⚠️ Mac mini では :3000 が本番の factrail-web。ローカルの既定は dev ポート規約（#145）の :4000 にする。
+//    （:3000 のままだと reuseExistingServer により本番のサーバへテストを当ててしまう）
+//    CI は従来どおり :3000。`next start` / `next dev` はどちらも PORT を読む。
+const PORT = process.env.PORT || (process.env.CI ? '3000' : '4000');
 
 /**
  * Playwright E2E テスト設定
