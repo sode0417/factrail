@@ -73,16 +73,16 @@ async function mockApi(page: Page) {
 }
 
 test.describe('ログインと /facts', () => {
-  test('未認証で /facts を開くと /login へ送られること', async ({ page }) => {
-    await mockApi(page);
+  test('未認証で /facts を開くと /login へ送られ、一覧を取りに行かないこと', async ({ page }) => {
+    const factsRequests = await mockApi(page);
 
     await page.goto('/facts');
 
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('heading', { name: 'ようこそ' })).toBeVisible();
-    // 📝 いまは AuthGuard が送り出す前に、トークンなしの GET /api/facts が1回出る
-    //    （2026-12-13 にこのテストで見つけた。Issue #290）。直したらここで0件を確かめる。
-    //    そのため「要求が出ないこと」はまだ確かめない。
+    // 未認証のうちは保護されたページの中身を描かないので、トークンなしの
+    // GET /api/facts は1本も出ない（Issue #290）。
+    expect(factsRequests).toHaveLength(0);
   });
 
   test('メールとパスワードでログインすると /facts に入り、API が返した Facts が出ること', async ({
