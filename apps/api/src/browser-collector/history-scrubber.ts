@@ -98,6 +98,16 @@ function redact(text: string, secretTerms: string[]): string {
   );
 }
 
+/**
+ * 取り込みのとき、訪問の題名から鍵を伏せる（#178）。
+ * ⭐ 検索の結果の画面の題名は「<検索語> - Google 検索」なので、生の URL の検索語が鍵の形なら題名からも伏せる。
+ *    sanitizeVisitUrl は URL の q を落とすが、題名には残るため。JWT・長い切れ目のない並びは、どの題名でも伏せる。
+ *    保存済みの分を洗う scrubBrowserFact と同じ基準。
+ */
+export function redactVisitTitle(title: string, rawUrl: string): string {
+  return redact(title, collectSecretTerms([parseSearchQuery(rawUrl)]));
+}
+
 /** 鍵の形の語を集める（重複は大文字小文字を区別せずに除き、長いものから並べる） */
 function collectSecretTerms(candidates: unknown[]): string[] {
   const terms = new Map<string, string>();
