@@ -185,6 +185,29 @@ describe('scrubBrowserFact', () => {
     expect(result.title).toBe(title);
   });
 
+  it('訪問の題名は、検索の結果の画面でなければ長い技術用語や SHA を伏せない（JWT は伏せる）', () => {
+    const titles = [
+      'java.lang.IllegalArgumentException - Stack Overflow',
+      'Commit 3f786850e387550fdab836ed7e6dc881de23001b · a/b',
+    ];
+    const result = scrubBrowserFact({
+      sourceUrl: null,
+      title: 't',
+      summary: null,
+      metadata: {
+        urls: [
+          { url: 'https://stackoverflow.com/questions/1', title: titles[0] },
+          { url: 'https://github.com/a/b/commit/3f78', title: titles[1] },
+          { url: 'https://example.com/debug', title: `debug ${JWT}` },
+        ],
+      },
+    });
+    expect(
+      (result.metadata as { urls: Array<{ title: string }> }).urls.map((u) => u.title),
+    ).toEqual([...titles, `debug ${REDACTED}`]);
+    expect(result.stats.visitTitlesRedacted).toBe(1);
+  });
+
   it('URL の一覧が無い古い形でも、鍵の形の検索語は落とす', () => {
     const result = scrubBrowserFact(fact({ metadata: { search_queries: ['ok', JWT, 42] } }));
 

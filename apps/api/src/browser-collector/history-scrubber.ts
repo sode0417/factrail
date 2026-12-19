@@ -11,7 +11,7 @@
  *    短い語を部分文字列で置き換えると、ふつうの題名を壊すため（"the" → "theory"）。
  * ⚠️ 訪問の数（visit_count）・時刻は変えない。使うのは scripts/scrub-browser-history-urls.ts。
  */
-import { isSafeSearchQuery, sanitizeVisitUrl } from './url-sanitizer';
+import { isSafeSearchQuery, isSearchResultPage, sanitizeVisitUrl } from './url-sanitizer';
 import { collectSecretTerms, redact, REDACTED } from './title-redactor';
 
 export { REDACTED };
@@ -57,6 +57,14 @@ function parseSearchQuery(url: string): string | null {
     return parsed.searchParams.get('q') || null;
   } catch {
     return null;
+  }
+}
+
+function isSearchResultUrl(url: string): boolean {
+  try {
+    return isSearchResultPage(new URL(url));
+  } catch {
+    return false;
   }
 }
 
@@ -166,7 +174,10 @@ export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
   if (isObject(metadata) && Array.isArray(metadata.urls)) {
     metadata.urls = metadata.urls.map((entry: unknown) => {
       if (!isObject(entry) || typeof entry.title !== 'string') return entry;
-      const title = redact(entry.title, secretTerms);
+      // ⚠️ 長い並びは、取り込み（redactVisitTitle）と同じく検索の結果の画面の題名にだけかける（ふつうの題名を壊さない）
+      const title = redact(entry.title, secretTerms, {
+        longRuns: typeof entry.url === 'string' && isSearchResultUrl(entry.url),
+      });
       if (title === entry.title) return entry;
       stats.visitTitlesRedacted++;
       return { ...entry, title };
