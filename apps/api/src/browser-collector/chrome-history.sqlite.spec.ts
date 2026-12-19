@@ -4,7 +4,7 @@ import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
 import { ChromeHistoryService } from './chrome-history.service';
 import { SessionSplitterService } from './session-splitter.service';
-import { REDACTED } from './history-scrubber';
+import { REDACTED } from './title-redactor';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DatabaseSync } = require('node:sqlite');

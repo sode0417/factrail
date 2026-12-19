@@ -11,13 +11,10 @@
  *    短い語を部分文字列で置き換えると、ふつうの題名を壊すため（"the" → "theory"）。
  * ⚠️ 訪問の数（visit_count）・時刻は変えない。使うのは scripts/scrub-browser-history-urls.ts。
  */
-import { isSafeSearchQuery, LONG_RUN, sanitizeVisitUrl, TOKEN_PART_LENGTH } from './url-sanitizer';
+import { isSafeSearchQuery, sanitizeVisitUrl } from './url-sanitizer';
+import { collectSecretTerms, redact, REDACTED } from './title-redactor';
 
-export const REDACTED = '（伏せた鍵）';
-
-/** これより短い語は、ふつうの言葉を壊しうるので置き換えない */
-const MIN_REDACT_LENGTH = 6;
-const JWT_LIKE = /eyJ[A-Za-z0-9_-]{8,}(\.[A-Za-z0-9_-]*)*/g;
+export { REDACTED };
 
 export interface BrowserFactFields {
   sourceUrl: string | null;
@@ -79,45 +76,6 @@ function pickPrimaryUrl(entries: Array<{ url: string; title: string }>): string 
     return nonSearch.reduce((best, e) => (e.title.length > best.title.length ? e : best)).url;
   }
   return entries[0].url;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** 鍵の形の語を、大文字小文字を区別せず、長いものから伏せる */
-function redact(text: string, secretTerms: string[]): string {
-  let out = text;
-  for (const term of secretTerms) {
-    out = out.replace(new RegExp(escapeRegExp(term), 'gi'), REDACTED);
-  }
-  out = out.replace(JWT_LIKE, REDACTED);
-  // 取り込みの isSafeSearchQuery と同じ基準: 区切りの間が長い並びは鍵とみなす（途中で切れた鍵にも効く）
-  return out.replace(LONG_RUN, (run) =>
-    run.split(/[-._/]/).some((part) => part.length >= TOKEN_PART_LENGTH) ? REDACTED : run,
-  );
-}
-
-/**
- * 取り込みのとき、訪問の題名から鍵を伏せる（#178）。
- * ⭐ 検索の結果の画面の題名は「<検索語> - Google 検索」なので、生の URL の検索語が鍵の形なら題名からも伏せる。
- *    sanitizeVisitUrl は URL の q を落とすが、題名には残るため。JWT・長い切れ目のない並びは、どの題名でも伏せる。
- *    保存済みの分を洗う scrubBrowserFact と同じ基準。
- */
-export function redactVisitTitle(title: string, rawUrl: string): string {
-  return redact(title, collectSecretTerms([parseSearchQuery(rawUrl)]));
-}
-
-/** 鍵の形の語を集める（重複は大文字小文字を区別せずに除き、長いものから並べる） */
-function collectSecretTerms(candidates: unknown[]): string[] {
-  const terms = new Map<string, string>();
-  for (const candidate of candidates) {
-    if (typeof candidate !== 'string') continue;
-    const term = candidate.trim();
-    if (term.length < MIN_REDACT_LENGTH || isSafeSearchQuery(term)) continue;
-    terms.set(term.toLowerCase(), term);
-  }
-  return [...terms.values()].sort((a, b) => b.length - a.length);
 }
 
 export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
