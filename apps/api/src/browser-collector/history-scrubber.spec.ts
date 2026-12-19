@@ -208,6 +208,29 @@ describe('scrubBrowserFact', () => {
     expect(result.stats.visitTitlesRedacted).toBe(1);
   });
 
+  it('Brave・Yahoo・q が複数の検索でも、元の URL の鍵を訪問の題名から伏せる', () => {
+    const pasted = 'https://x.io/?token=abc123';
+    const enc = encodeURIComponent(pasted);
+    const result = scrubBrowserFact({
+      sourceUrl: null,
+      title: 't',
+      summary: null,
+      metadata: {
+        urls: [
+          { url: `https://search.brave.com/search?q=${enc}`, title: `${pasted} - Brave Search` },
+          { url: `https://search.yahoo.co.jp/search?p=${enc}`, title: `「${pasted}」の検索結果` },
+          {
+            url: `https://www.google.com/search?q=nestjs&q=${enc}`,
+            title: `${pasted} - Google 検索`,
+          },
+        ],
+      },
+    });
+    const titles = (result.metadata as { urls: Array<{ title: string }> }).urls.map((u) => u.title);
+    expect(JSON.stringify(titles)).not.toContain('abc123');
+    expect(result.stats.visitTitlesRedacted).toBe(3);
+  });
+
   it('URL の一覧が無い古い形でも、鍵の形の検索語は落とす', () => {
     const result = scrubBrowserFact(fact({ metadata: { search_queries: ['ok', JWT, 42] } }));
 

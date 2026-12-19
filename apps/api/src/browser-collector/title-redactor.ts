@@ -19,6 +19,28 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** 語を探す正規表現。題名（document.title）は続いた空白を 1 つにまとめるので、空白の並びはどの長さでも当てる */
+function termPattern(term: string): RegExp {
+  return new RegExp(term.split(/\s+/).map(escapeRegExp).join('\\s+'), 'gi');
+}
+
+/**
+ * URL のクエリと # の後ろ（google.com/#q=... の形）の値をすべて返す。鍵の候補にする。
+ * 読めない URL は空（そういう URL は sanitizeVisitUrl が取り込まない）
+ */
+export function urlParamValues(url: string): string[] {
+  try {
+    const parsed = new URL(url);
+    const hash = parsed.hash.slice(1);
+    return [
+      ...parsed.searchParams.values(),
+      ...(hash.includes('=') ? new URLSearchParams(hash).values() : []),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 export interface RedactOptions {
   /**
    * 区切りの間が長い並び（LONG_RUN）も鍵とみなして伏せるか（既定は伏せる）。
@@ -32,7 +54,7 @@ export interface RedactOptions {
 export function redact(text: string, secretTerms: string[], options: RedactOptions = {}): string {
   let out = text;
   for (const term of secretTerms) {
-    out = out.replace(new RegExp(escapeRegExp(term), 'gi'), REDACTED);
+    out = out.replace(termPattern(term), REDACTED);
   }
   out = out.replace(JWT_LIKE, REDACTED);
   if (options.longRuns === false) return out;
@@ -57,19 +79,21 @@ export function collectSecretTerms(candidates: unknown[]): string[] {
 /**
  * 取り込みのとき、訪問の題名から鍵を伏せる。
  * ⭐ 検索の結果の画面の題名は「<検索語> - Google 検索」なので、sanitizeVisitUrl が URL から落とした鍵が題名に残る。
- *    そこで生の URL のクエリの値をすべて（q が複数でも、検索サイトが Brave・Yahoo などでも）候補にし、
+ *    そこで生の URL のクエリと # の後ろの値をすべて（q が複数でも、検索サイトが Brave・Yahoo などでも）候補にし、
  *    鍵の形のもの（isSafeSearchQuery が偽）を題名から伏せる。JWT はどの題名でも伏せる。
  * ⚠️ 長い並び（LONG_RUN）は検索の結果の画面の題名にだけかける（ふつうの技術の題名を壊さないため）
  */
 export function redactVisitTitle(title: string, rawUrl: string): string {
-  let parsed: URL | null = null;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    // 読めない URL は取り込まれない（sanitizeVisitUrl が null を返す）
-  }
-  const candidates = parsed ? [...parsed.searchParams.values()] : [];
-  return redact(title, collectSecretTerms(candidates), {
-    longRuns: parsed !== null && isSearchResultPage(parsed),
+  return redact(title, collectSecretTerms(urlParamValues(rawUrl)), {
+    longRuns: isSearchResultUrl(rawUrl),
   });
+}
+
+/** 検索の結果の画面の URL か（読めない URL は偽） */
+export function isSearchResultUrl(url: string): boolean {
+  try {
+    return isSearchResultPage(new URL(url));
+  } catch {
+    return false;
+  }
 }

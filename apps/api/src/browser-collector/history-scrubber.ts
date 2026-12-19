@@ -4,15 +4,23 @@
  * ⭐ URL の判定は取り込みのときと同じ sanitizeVisitUrl を使う。検索語・ドメイン・主要 URL は、
  *    洗った URL から取り込みと同じ手順（session-splitter）で作り直し、前からあったものとの共通部分だけを残す。
  *    基準を二重に持たないため。
- * ⭐ 鍵の形の検索語（isSafeSearchQuery が偽）と、鍵の形の文字の並び（JWT・取り込みと同じ「長い切れ目のない並び」）は、
- *    Fact の題名・要約と訪問の題名からも伏せる（LLM が使えないときの要約は検索語をそのまま入れる）。
- *    大文字小文字と前後の空白は区別しない。
+ * ⭐ 鍵の形の語（元の URL のクエリと # の後ろの値・検索語のうち isSafeSearchQuery が偽のもの）と JWT は、
+ *    Fact の題名・要約と訪問の題名から伏せる（LLM が使えないときの要約は検索語をそのまま入れる）。
+ *    大文字小文字・前後の空白・空白の数は区別しない。基準は title-redactor（取り込みと同じ）。
+ * ⭐ 長い切れ目のない並び（LONG_RUN）は、Fact の題名・要約と、検索の結果の画面の訪問の題名だけで伏せる。
+ *    ほかの訪問の題名（java.lang.IllegalArgumentException・commit の SHA）は、取り込みと同じく伏せない。
  * ⚠️ 鍵の形でない語（地図の住所など、検索の結果の画面以外の q）は検索語の一覧から外すだけで、文章は伏せない。
  *    短い語を部分文字列で置き換えると、ふつうの題名を壊すため（"the" → "theory"）。
  * ⚠️ 訪問の数（visit_count）・時刻は変えない。使うのは scripts/scrub-browser-history-urls.ts。
  */
-import { isSafeSearchQuery, isSearchResultPage, sanitizeVisitUrl } from './url-sanitizer';
-import { collectSecretTerms, redact, REDACTED } from './title-redactor';
+import { isSafeSearchQuery, sanitizeVisitUrl } from './url-sanitizer';
+import {
+  collectSecretTerms,
+  isSearchResultUrl,
+  redact,
+  REDACTED,
+  urlParamValues,
+} from './title-redactor';
 
 export { REDACTED };
 
@@ -57,14 +65,6 @@ function parseSearchQuery(url: string): string | null {
     return parsed.searchParams.get('q') || null;
   } catch {
     return null;
-  }
-}
-
-function isSearchResultUrl(url: string): boolean {
-  try {
-    return isSearchResultPage(new URL(url));
-  } catch {
-    return false;
   }
 }
 
@@ -116,7 +116,8 @@ export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
           stats.urlsRemoved++;
           continue;
         }
-        secretCandidates.push(parseSearchQuery(entry.url));
+        // 取り込み（redactVisitTitle）と同じく、元の URL のクエリと # の後ろの値をすべて鍵の候補にする
+        secretCandidates.push(...urlParamValues(entry.url));
         const cleaned = sanitizeVisitUrl(entry.url);
         if (cleaned === null) {
           stats.urlsRemoved++;

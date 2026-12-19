@@ -68,4 +68,29 @@ describe('redactVisitTitle（#178）', () => {
   it('読めない URL でも、題名の JWT は伏せること', () => {
     expect(redactVisitTitle('eyJhbGciOiJIUzI1NiJ9.eyJ', 'not a url')).toBe(REDACTED);
   });
+
+  it('検索の結果の画面では、検索語と違う形でも題名の長い鍵を伏せること（ほかの画面では伏せない）', () => {
+    const token = 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2';
+    expect(redactVisitTitle(`${token} - Google 検索`, 'https://www.google.com/search?q=x')).toBe(
+      `${REDACTED} - Google 検索`,
+    );
+    expect(redactVisitTitle(`${token} - Brave`, 'https://example.com/a?q=x')).toBe(
+      `${token} - Brave`,
+    );
+  });
+
+  it('題名で空白がまとめられても伏せること', () => {
+    expect(
+      redactVisitTitle(
+        `${pasted} foo - Google 検索`,
+        `https://www.google.com/search?q=${enc}++foo`,
+      ),
+    ).toBe(`${REDACTED} - Google 検索`);
+  });
+
+  it('# の後ろの q（google.com/#q=...）の鍵も伏せること', () => {
+    expect(redactVisitTitle(`${pasted} - Google 検索`, `https://www.google.com/#q=${enc}`)).toBe(
+      `${REDACTED} - Google 検索`,
+    );
+  });
 });
