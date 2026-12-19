@@ -4,20 +4,25 @@
  * ⭐ URL の判定は取り込みのときと同じ sanitizeVisitUrl を使う。検索語・ドメイン・主要 URL は、
  *    洗った URL から取り込みと同じ手順（session-splitter）で作り直し、前からあったものとの共通部分だけを残す。
  *    基準を二重に持たないため。
- * ⭐ 鍵の形の検索語（isSafeSearchQuery が偽）と、鍵の形の文字の並び（JWT・取り込みと同じ「長い切れ目のない並び」）は、
- *    Fact の題名・要約と訪問の題名からも伏せる（LLM が使えないときの要約は検索語をそのまま入れる）。
- *    大文字小文字と前後の空白は区別しない。
+ * ⭐ 鍵の形の語（元の URL のクエリと # の後ろの値・検索語のうち isSafeSearchQuery が偽のもの）と JWT は、
+ *    Fact の題名・要約と訪問の題名から伏せる（LLM が使えないときの要約は検索語をそのまま入れる）。
+ *    大文字小文字・前後の空白・空白の数は区別しない。基準は title-redactor（取り込みと同じ）。
+ * ⭐ 長い切れ目のない並び（LONG_RUN）は、Fact の題名・要約と、検索の結果の画面の訪問の題名だけで伏せる。
+ *    ほかの訪問の題名（java.lang.IllegalArgumentException・commit の SHA）は、取り込みと同じく伏せない。
  * ⚠️ 鍵の形でない語（地図の住所など、検索の結果の画面以外の q）は検索語の一覧から外すだけで、文章は伏せない。
  *    短い語を部分文字列で置き換えると、ふつうの題名を壊すため（"the" → "theory"）。
  * ⚠️ 訪問の数（visit_count）・時刻は変えない。使うのは scripts/scrub-browser-history-urls.ts。
  */
-import { isSafeSearchQuery, LONG_RUN, sanitizeVisitUrl, TOKEN_PART_LENGTH } from './url-sanitizer';
+import { isSafeSearchQuery, sanitizeVisitUrl } from './url-sanitizer';
+import {
+  collectSecretTerms,
+  isSearchResultUrl,
+  redact,
+  REDACTED,
+  urlParamValues,
+} from './title-redactor';
 
-export const REDACTED = '（伏せた鍵）';
-
-/** これより短い語は、ふつうの言葉を壊しうるので置き換えない */
-const MIN_REDACT_LENGTH = 6;
-const JWT_LIKE = /eyJ[A-Za-z0-9_-]{8,}(\.[A-Za-z0-9_-]*)*/g;
+export { REDACTED };
 
 export interface BrowserFactFields {
   sourceUrl: string | null;
@@ -81,35 +86,6 @@ function pickPrimaryUrl(entries: Array<{ url: string; title: string }>): string 
   return entries[0].url;
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** 鍵の形の語を、大文字小文字を区別せず、長いものから伏せる */
-function redact(text: string, secretTerms: string[]): string {
-  let out = text;
-  for (const term of secretTerms) {
-    out = out.replace(new RegExp(escapeRegExp(term), 'gi'), REDACTED);
-  }
-  out = out.replace(JWT_LIKE, REDACTED);
-  // 取り込みの isSafeSearchQuery と同じ基準: 区切りの間が長い並びは鍵とみなす（途中で切れた鍵にも効く）
-  return out.replace(LONG_RUN, (run) =>
-    run.split(/[-._/]/).some((part) => part.length >= TOKEN_PART_LENGTH) ? REDACTED : run,
-  );
-}
-
-/** 鍵の形の語を集める（重複は大文字小文字を区別せずに除き、長いものから並べる） */
-function collectSecretTerms(candidates: unknown[]): string[] {
-  const terms = new Map<string, string>();
-  for (const candidate of candidates) {
-    if (typeof candidate !== 'string') continue;
-    const term = candidate.trim();
-    if (term.length < MIN_REDACT_LENGTH || isSafeSearchQuery(term)) continue;
-    terms.set(term.toLowerCase(), term);
-  }
-  return [...terms.values()].sort((a, b) => b.length - a.length);
-}
-
 export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
   const stats: ScrubStats = {
     urls: 0,
@@ -140,7 +116,8 @@ export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
           stats.urlsRemoved++;
           continue;
         }
-        secretCandidates.push(parseSearchQuery(entry.url));
+        // 取り込み（redactVisitTitle）と同じく、元の URL のクエリと # の後ろの値をすべて鍵の候補にする
+        secretCandidates.push(...urlParamValues(entry.url));
         const cleaned = sanitizeVisitUrl(entry.url);
         if (cleaned === null) {
           stats.urlsRemoved++;
@@ -198,7 +175,10 @@ export function scrubBrowserFact(fact: BrowserFactFields): ScrubResult {
   if (isObject(metadata) && Array.isArray(metadata.urls)) {
     metadata.urls = metadata.urls.map((entry: unknown) => {
       if (!isObject(entry) || typeof entry.title !== 'string') return entry;
-      const title = redact(entry.title, secretTerms);
+      // ⚠️ 長い並びは、取り込み（redactVisitTitle）と同じく検索の結果の画面の題名にだけかける（ふつうの題名を壊さない）
+      const title = redact(entry.title, secretTerms, {
+        longRuns: typeof entry.url === 'string' && isSearchResultUrl(entry.url),
+      });
       if (title === entry.title) return entry;
       stats.visitTitlesRedacted++;
       return { ...entry, title };

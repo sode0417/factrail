@@ -4,6 +4,7 @@ import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
 import { ChromeHistoryService } from './chrome-history.service';
 import { SessionSplitterService } from './session-splitter.service';
+import { REDACTED } from './title-redactor';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DatabaseSync } = require('node:sqlite');
@@ -103,6 +104,39 @@ describe('ChromeHistoryService（本物の SQLite で読む）', () => {
     expect(new SessionSplitterService().splitIntoSessions(visits)[0].searchQueries).toEqual([
       'nestjs',
     ]);
+  });
+
+  it('鍵の形の検索語で検索した結果の画面の題名から、鍵を伏せること（#178）', () => {
+    const secret = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJl';
+    const db = new DatabaseSync(path.join(dir, 'History'));
+    const insertUrl = db.prepare('INSERT INTO urls VALUES (?, ?, ?)');
+    const insertVisit = db.prepare('INSERT INTO visits VALUES (?, ?, ?, ?)');
+    [
+      [`https://www.google.com/search?q=${secret}`, `${secret} - Google 検索`],
+      ['https://www.google.com/search?q=nestjs', 'nestjs - Google 検索'],
+      ['https://example.com/debug', `debug ${jwt}`],
+    ].forEach(([url, title], i) => {
+      insertUrl.run(20 + i, url, title);
+      insertVisit.run(
+        20 + i,
+        20 + i,
+        webkit(new Date(Date.parse('2026-10-29T04:00:00Z') + i * 60_000)),
+        1,
+      );
+    });
+    db.close();
+    writeLastRun(lastRunFile(), '2026-10-29T03:30:00.000Z');
+
+    const visits = build().fetchNewVisits();
+
+    expect(visits.map((v) => v.title)).toEqual([
+      `${REDACTED} - Google 検索`,
+      'nestjs - Google 検索',
+      `debug ${REDACTED}`,
+    ]);
+    expect(JSON.stringify(visits)).not.toContain(secret);
+    expect(JSON.stringify(visits)).not.toContain('eyJhbGci');
   });
 
   it('成功したら前回取得時刻を置き場に残し、次のインスタンス（再起動後）がそこから続けること', () => {

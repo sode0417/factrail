@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { sanitizeVisitUrl } from './url-sanitizer';
+import { redactVisitTitle } from './title-redactor';
 // ⭐ Node 組み込みの SQLite（ネイティブの依存を持たない）。2026-08 に better-sqlite3 の
 //    ネイティブ部品が Node の版と合わず、browser 収集が 7 日止まった（#195）ため置き換えた。
 //    @types/node が 20 系で node:sqlite の型を持たないので、使う分だけ型を書いて require する。
@@ -149,7 +150,8 @@ export class ChromeHistoryService {
         return [
           {
             url,
-            title: row.title || '',
+            // ⭐ 題名にも鍵が入りうる（検索の結果の画面の題名は検索語そのもの）。LLM へ渡る前に伏せる
+            title: redactVisitTitle(row.title || '', row.url),
             visitTime: this.webkitTimestampToDate(row.visit_time),
             transitionType: Number(row.transition & 0xffn), // 下位8ビットがコアタイプ
           },

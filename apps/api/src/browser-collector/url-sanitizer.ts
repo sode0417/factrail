@@ -179,6 +179,16 @@ function hasOneTimeKeyInPath(segments: string[]): boolean {
   return false;
 }
 
+/** 検索の結果の画面か（題名が「<検索語> - Google 検索」の形になる画面） */
+export function isSearchResultPage(parsed: URL): boolean {
+  const { hostname, pathname } = parsed;
+  return (
+    (GOOGLE_SEARCH_HOST.test(hostname) && /^\/search\/?$/.test(pathname)) ||
+    (BING_SEARCH_HOST.test(hostname) && BING_SEARCH_PATH.test(pathname)) ||
+    (DUCKDUCKGO_SEARCH_HOST.test(hostname) && DUCKDUCKGO_SEARCH_PATH.test(pathname))
+  );
+}
+
 interface AllowedParam {
   key: string;
   isSafe: (value: string) => boolean;
@@ -191,10 +201,7 @@ interface AllowedParam {
  */
 function allowedParam(parsed: URL): AllowedParam | null {
   const { hostname, pathname } = parsed;
-  const search = { key: 'q', isSafe: isSafeSearchQuery };
-  if (GOOGLE_SEARCH_HOST.test(hostname) && /^\/search\/?$/.test(pathname)) return search;
-  if (BING_SEARCH_HOST.test(hostname) && BING_SEARCH_PATH.test(pathname)) return search;
-  if (DUCKDUCKGO_SEARCH_HOST.test(hostname) && DUCKDUCKGO_SEARCH_PATH.test(pathname)) return search;
+  if (isSearchResultPage(parsed)) return { key: 'q', isSafe: isSafeSearchQuery };
 
   const matches = (id: RegExp) => (value: string) => id.test(value);
   if (YOUTUBE_HOST.test(hostname) && pathname === '/watch') {
